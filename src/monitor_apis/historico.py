@@ -1,38 +1,11 @@
 """Histórico das execuções em SQLite."""
 
-import sqlite3
-from collections.abc import Iterator
-from contextlib import closing, contextmanager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
+from .banco import abrir
 from .resultados import Execucao, Falha, Resultado, TipoFalha
-
-ESQUEMA = """
-CREATE TABLE IF NOT EXISTS execucoes (
-    id INTEGER PRIMARY KEY,
-    api TEXT NOT NULL,
-    iniciada_em TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS resultados (
-    id INTEGER PRIMARY KEY,
-    execucao_id INTEGER NOT NULL REFERENCES execucoes (id),
-    nome TEXT NOT NULL,
-    metodo TEXT NOT NULL,
-    url TEXT NOT NULL,
-    status_http INTEGER,
-    tempo_ms REAL NOT NULL
-);
-CREATE TABLE IF NOT EXISTS falhas (
-    id INTEGER PRIMARY KEY,
-    resultado_id INTEGER NOT NULL REFERENCES resultados (id),
-    tipo TEXT NOT NULL,
-    mensagem TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS resultados_por_execucao ON resultados (execucao_id);
-CREATE INDEX IF NOT EXISTS falhas_por_resultado ON falhas (resultado_id);
-"""
 
 
 @dataclass(frozen=True)
@@ -44,18 +17,19 @@ class ResumoExecucao:
     reprovadas: int
 
 
-@contextmanager
-def _abrir(caminho: Path) -> Iterator[sqlite3.Connection]:
-    with closing(sqlite3.connect(caminho)) as conexao:
-        conexao.row_factory = sqlite3.Row
-        conexao.execute("PRAGMA foreign_keys = ON")
-        conexao.executescript(ESQUEMA)
-        with conexao:  # confirma no fim do bloco ou desfaz se houver erro
-            yield conexao
+@dataclass(frozen=True)
+class Medicao:
+    """O resultado de uma verificação em um momento do histórico."""
+
+    nome: str
+    quando: datetime
+    status_http: int | None
+    tempo_ms: float
+    falhas: list[Falha]
 
 
 def salvar(caminho: Path, execucao: Execucao) -> int:
-    with _abrir(caminho) as conexao:
+    with abrir(caminho) as conexao:
         execucao_id = conexao.execute(
             "INSERT INTO execucoes (api, iniciada_em) VALUES (?, ?)",
             (execucao.api, execucao.iniciada_em.isoformat()),
@@ -77,7 +51,7 @@ def salvar(caminho: Path, execucao: Execucao) -> int:
 
 def listar(caminho: Path, limite: int = 10) -> list[ResumoExecucao]:
     """Últimas execuções, da mais recente para a mais antiga."""
-    with _abrir(caminho) as conexao:
+    with abrir(caminho) as conexao:
         linhas = conexao.execute(
             """
             SELECT e.id, e.api, e.iniciada_em, COUNT(r.id) AS total,
@@ -102,7 +76,7 @@ def listar(caminho: Path, limite: int = 10) -> list[ResumoExecucao]:
 
 
 def carregar(caminho: Path, execucao_id: int) -> Execucao | None:
-    with _abrir(caminho) as conexao:
+    with abrir(caminho) as conexao:
         execucao = conexao.execute(
             "SELECT * FROM execucoes WHERE id = ?", (execucao_id,)
         ).fetchone()
@@ -127,3 +101,39 @@ def carregar(caminho: Path, execucao_id: int) -> Execucao | None:
                 )
             )
     return Execucao(execucao["api"], datetime.fromisoformat(execucao["iniciada_em"]), resultados)
+
+
+def medicoes(caminho: Path, api: str, desde: datetime) -> list[Medicao]:
+    """Medições de uma API a partir de um momento, da mais antiga para a mais recente."""
+    filtro = "e.api = ? AND e.iniciada_em >= ?"
+    valores = (api, desde.astimezone(UTC).isoformat())
+    with abrir(caminho) as conexao:
+        falhas: dict[int, list[Falha]] = {}
+        for linha in conexao.execute(
+            f"""
+            SELECT f.resultado_id, f.tipo, f.mensagem
+            FROM execucoes e JOIN resultados r ON r.execucao_id = e.id
+            JOIN falhas f ON f.resultado_id = r.id
+            WHERE {filtro} ORDER BY f.id
+            """,
+            valores,
+        ):
+            falha = Falha(TipoFalha(linha["tipo"]), linha["mensagem"])
+            falhas.setdefault(linha["resultado_id"], []).append(falha)
+        return [
+            Medicao(
+                nome=linha["nome"],
+                quando=datetime.fromisoformat(linha["iniciada_em"]),
+                status_http=linha["status_http"],
+                tempo_ms=linha["tempo_ms"],
+                falhas=falhas.get(linha["id"], []),
+            )
+            for linha in conexao.execute(
+                f"""
+                SELECT r.id, r.nome, e.iniciada_em, r.status_http, r.tempo_ms
+                FROM execucoes e JOIN resultados r ON r.execucao_id = e.id
+                WHERE {filtro} ORDER BY e.iniciada_em, r.id
+                """,
+                valores,
+            )
+        ]

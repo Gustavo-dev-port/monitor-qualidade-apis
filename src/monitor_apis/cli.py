@@ -3,9 +3,10 @@
 import argparse
 import sqlite3
 import sys
+import threading
 from pathlib import Path
 
-from . import cadastro, historico, relatorio, verificador
+from . import agendador, cadastro, catalogo, historico, relatorio, verificador
 from .resultados import Execucao
 
 SUCESSO = 0
@@ -44,6 +45,27 @@ def _historico(opcoes: argparse.Namespace) -> int:
     return SUCESSO
 
 
+def _importar(opcoes: argparse.Namespace) -> int:
+    dados = cadastro.carregar(opcoes.cadastro)
+    catalogo.importar(opcoes.banco, dados)
+    print(f"{dados.nome}: {len(dados.verificacoes)} verificações importadas.")
+    return SUCESSO
+
+
+def _agendar(opcoes: argparse.Namespace) -> int:
+    print("Verificando as APIs cadastradas. Pressione Ctrl+C para parar.", flush=True)
+    try:
+        agendador.rodar(opcoes.banco, threading.Event())
+    except KeyboardInterrupt:
+        print("Agendamento encerrado.")
+    return SUCESSO
+
+
+def _dashboard(opcoes: argparse.Namespace) -> int:
+    print("Abrindo o dashboard. Pressione Ctrl+C para parar.", flush=True)
+    return agendador.rodar_com_dashboard(opcoes.banco, opcoes.porta)
+
+
 def _inteiro_positivo(texto: str) -> int:
     valor = int(texto)
     if valor < 1:
@@ -64,7 +86,18 @@ def _criar_leitor() -> argparse.ArgumentParser:
     listar.add_argument("--limite", type=_inteiro_positivo, default=10)
     listar.set_defaults(funcao=_historico)
 
-    for comando in (verificar, listar):
+    importar = comandos.add_parser("importar", help="copia um cadastro YAML para o banco")
+    importar.add_argument("cadastro", type=Path, help="arquivo YAML com as verificações")
+    importar.set_defaults(funcao=_importar)
+
+    agendar = comandos.add_parser("agendar", help="verifica as APIs do banco periodicamente")
+    agendar.set_defaults(funcao=_agendar)
+
+    dashboard = comandos.add_parser("dashboard", help="abre o dashboard e agenda as verificações")
+    dashboard.add_argument("--porta", type=_inteiro_positivo, default=8501)
+    dashboard.set_defaults(funcao=_dashboard)
+
+    for comando in (verificar, listar, importar, agendar, dashboard):
         comando.add_argument("--banco", type=Path, default=Path("monitor.db"))
     return leitor
 

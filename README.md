@@ -2,11 +2,11 @@
 
 Projeto em Python para verificar a saúde de APIs: disponibilidade, tempo de resposta, estrutura JSON e regras de negócio.
 
-**Situação atual:** o MVP funciona. Um comando verifica a API de demonstração, aponta as falhas, grava o histórico e gera um relatório HTML.
+**Situação atual:** o monitor verifica as APIs em intervalos regulares, grava o histórico e mostra a saúde de cada endpoint em um dashboard. Também roda sob demanda no terminal, com relatório HTML.
 
 - [x] Etapa 1: API de um restaurante fictício, com falhas controladas
 - [x] Etapa 2: monitor no terminal, histórico em SQLite e relatório HTML
-- [ ] Etapa 3: agendamento e dashboard em Streamlit
+- [x] Etapa 3: agendamento e dashboard em Streamlit
 - [ ] Etapa 4: alertas e roteiro de demonstração
 
 ## Como rodar a API de demonstração
@@ -38,6 +38,30 @@ O código de saída permite usar o monitor em scripts e no CI: 0 quando tudo pas
 
 Se você já tinha um `restaurante.db` da etapa 1, apague-o antes. O banco novo começa com um pedido de exemplo, que a verificação de pedidos precisa encontrar.
 
+### Dashboard e agendamento
+
+```powershell
+.venv\Scripts\monitor-apis importar exemplos\restaurante.yaml
+.venv\Scripts\monitor-apis dashboard
+```
+
+O primeiro comando copia o YAML para o banco e só precisa rodar uma vez. O segundo abre o dashboard em <http://127.0.0.1:8501> e verifica as APIs enquanto estiver aberto. Para encerrar, pressione `Ctrl+C`.
+
+- **Saúde:** disponibilidade, tempo mediano e p95, evolução do tempo de resposta e falhas recentes. A página se atualiza sozinha.
+- **Cadastro:** inclui, edita e pausa endpoints, e muda o intervalo de cada API.
+
+Para agendar sem abrir o dashboard, use `monitor-apis agendar`. Os dois podem rodar juntos sem repetir verificações.
+
+Depois da importação, o dashboard usa o que está no banco. Importar o YAML de novo atualiza as verificações de mesmo nome e mantém as pausas.
+
+| Indicador | Como é calculado |
+| --- | --- |
+| Disponibilidade | Verificações em que a API respondeu com o código HTTP esperado |
+| Sem falhas | Verificações que passaram em tudo |
+| Tempo mediano e p95 | Só respostas recebidas; o p95 cobre 95% delas |
+
+O dashboard não tem login e só aceita acesso do próprio computador.
+
 ### Como cadastrar uma verificação
 
 Cada item de `verificacoes` no YAML descreve uma requisição e o que se espera dela:
@@ -64,6 +88,8 @@ Cada item de `verificacoes` no YAML descreve uma requisição e o que se espera 
 | `tempo_maximo_ms` | Tempo máximo de resposta |
 | `estrutura` | [JSON Schema](https://json-schema.org/learn) que a resposta deve seguir |
 | `regras` | `minimo`: o campo não fica abaixo de um valor. `soma`: o campo é igual à soma dos itens de uma lista |
+
+No nível da API, `intervalo_s` define o intervalo entre verificações (padrão 60) e `limite_espera_s`, a espera máxima por resposta (padrão 10).
 
 O monitor envia de verdade as requisições cadastradas. Um `POST` válido cria dados na API verificada.
 

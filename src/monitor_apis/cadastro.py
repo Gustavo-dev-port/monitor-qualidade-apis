@@ -66,10 +66,14 @@ class Verificacao(_Modelo):
         return estrutura
 
 
-class Cadastro(_Modelo):
+class Api(_Modelo):
     nome: str = Field(min_length=1)
     url_base: HttpUrl
-    limite_espera_s: float = Field(default=10, gt=0)
+    limite_espera_s: float = Field(default=10, gt=0, le=300)
+    intervalo_s: int = Field(default=60, ge=5, le=86_400)
+
+
+class Cadastro(Api):
     verificacoes: list[Verificacao] = Field(min_length=1)
 
     @model_validator(mode="after")
@@ -81,6 +85,13 @@ class Cadastro(_Modelo):
         return self
 
 
+def descrever_problemas(erro: ValidationError) -> list[str]:
+    return [
+        f"{'.'.join(str(parte) for parte in problema['loc']) or 'cadastro'}: {problema['msg']}"
+        for problema in erro.errors()
+    ]
+
+
 def carregar(caminho: Path) -> Cadastro:
     try:
         dados = yaml.safe_load(caminho.read_text(encoding="utf-8"))
@@ -90,8 +101,5 @@ def carregar(caminho: Path) -> Cadastro:
     except yaml.YAMLError as erro:
         raise ErroCadastro(f"{caminho} não é um YAML válido: {erro}") from erro
     except ValidationError as erro:
-        linhas = [
-            f"  {'.'.join(str(parte) for parte in problema['loc']) or 'arquivo'}: {problema['msg']}"
-            for problema in erro.errors()
-        ]
-        raise ErroCadastro(f"{caminho} tem problemas:\n" + "\n".join(linhas)) from erro
+        linhas = "\n".join(f"  {linha}" for linha in descrever_problemas(erro))
+        raise ErroCadastro(f"{caminho} tem problemas:\n{linhas}") from erro
