@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "monitor-qualidade-apis"
-version = "0.3.0"
+version = "1.0.0"
 description = "Monitor de qualidade de APIs, com uma API de restaurante para demonstração"
 readme = "README.md"
 requires-python = ">=3.13"

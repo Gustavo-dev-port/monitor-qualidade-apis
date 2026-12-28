@@ -5,24 +5,31 @@ import subprocess
 import sys
 import threading
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
-from . import catalogo, historico, verificador
+from . import alertas, catalogo, historico, verificador
 from .cadastro import Cadastro
 from .catalogo import ApiCadastrada
 from .resultados import Execucao
 
 PAUSA_ENTRE_CICLOS_S = 1
+_esperar = time.sleep
 PAGINA_DO_DASHBOARD = Path(__file__).parent / "painel" / "app.py"
 
 
 def verificar_api(banco: Path, api: ApiCadastrada) -> Execucao | None:
-    """Roda as verificações ativas e grava o resultado. Sem nenhuma ativa, não faz nada."""
+    """Roda as verificações ativas, grava o resultado e avisa sobre os alertas.
+
+    Sem nenhuma verificação ativa, não faz nada.
+    """
     ativas = [v.dados for v in catalogo.listar_verificacoes(banco, api.id) if v.ativa]
     if not ativas:
         return None
     execucao = verificador.executar(Cadastro(**dict(api.dados), verificacoes=ativas))
     historico.salvar(banco, execucao)
+    for alerta in alertas.atualizar(banco, api, datetime.now(UTC)):
+        print(alertas.descrever(alerta), flush=True)
     return execucao
 
 
@@ -71,7 +78,7 @@ def rodar_com_dashboard(banco: Path, porta: int) -> int:
     try:
         while processo.poll() is None:
             _ciclo_com_aviso(banco)
-            time.sleep(PAUSA_ENTRE_CICLOS_S)
+            _esperar(PAUSA_ENTRE_CICLOS_S)
         return processo.returncode
     except KeyboardInterrupt:
         print("Dashboard encerrado.")

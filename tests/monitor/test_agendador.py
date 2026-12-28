@@ -1,5 +1,10 @@
+import socket
 import sqlite3
 import threading
+import time
+
+import httpx
+import pytest
 
 from monitor_apis import agendador, catalogo, historico
 
@@ -52,3 +57,28 @@ def test_erro_em_um_ciclo_nao_encerra_o_agendamento(banco, monkeypatch, capsys):
     agendador.rodar(banco, parar)
     assert len(chamadas) == 2
     assert "database is locked" in capsys.readouterr().err
+
+
+def test_dashboard_abre_agenda_e_encerra(banco, api, monkeypatch, capsys):
+    with socket.socket() as livre:
+        livre.bind(("127.0.0.1", 0))
+        porta = livre.getsockname()[1]
+    url = f"http://127.0.0.1:{porta}/_stcore/health"
+    limite = time.monotonic() + 60
+
+    def ctrl_c_quando_estiver_no_ar(_):
+        try:
+            no_ar = httpx.get(url).status_code == 200
+        except httpx.TransportError:
+            no_ar = False
+        if no_ar:
+            raise KeyboardInterrupt
+        assert time.monotonic() < limite, "o dashboard não abriu"
+        threading.Event().wait(0.1)
+
+    monkeypatch.setenv("STREAMLIT_SERVER_HEADLESS", "true")
+    monkeypatch.setattr(agendador, "_esperar", ctrl_c_quando_estiver_no_ar)
+    assert agendador.rodar_com_dashboard(banco, porta) == 0
+    assert len(historico.listar(banco)) >= 1
+    with pytest.raises(httpx.TransportError):
+        httpx.get(url)

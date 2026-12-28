@@ -2,6 +2,7 @@
 
 import sqlite3
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .banco import abrir
@@ -31,6 +32,7 @@ def listar_apis(caminho: Path) -> list[ApiCadastrada]:
                     url_base=linha["url_base"],
                     limite_espera_s=linha["limite_espera_s"],
                     intervalo_s=linha["intervalo_s"],
+                    falhas_para_alertar=linha["falhas_para_alertar"],
                 ),
             )
             for linha in conexao.execute("SELECT * FROM apis ORDER BY nome")
@@ -51,18 +53,35 @@ def listar_verificacoes(caminho: Path, api_id: int) -> list[VerificacaoCadastrad
         ]
 
 
+def _valores(api: Api) -> tuple[str, str, float, int, int]:
+    return (
+        api.nome,
+        str(api.url_base),
+        api.limite_espera_s,
+        api.intervalo_s,
+        api.falhas_para_alertar,
+    )
+
+
 def _inserir_api(conexao: sqlite3.Connection, api: Api) -> int:
     return conexao.execute(
-        "INSERT INTO apis (nome, url_base, limite_espera_s, intervalo_s) VALUES (?, ?, ?, ?)",
-        (api.nome, str(api.url_base), api.limite_espera_s, api.intervalo_s),
+        """
+        INSERT INTO apis (nome, url_base, limite_espera_s, intervalo_s, falhas_para_alertar)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        _valores(api),
     ).lastrowid
 
 
 def _atualizar_api(conexao: sqlite3.Connection, api_id: int, api: Api) -> None:
     nome_anterior = conexao.execute("SELECT nome FROM apis WHERE id = ?", (api_id,)).fetchone()[0]
     conexao.execute(
-        "UPDATE apis SET nome = ?, url_base = ?, limite_espera_s = ?, intervalo_s = ? WHERE id = ?",
-        (api.nome, str(api.url_base), api.limite_espera_s, api.intervalo_s, api_id),
+        """
+        UPDATE apis SET nome = ?, url_base = ?, limite_espera_s = ?, intervalo_s = ?,
+                        falhas_para_alertar = ?
+        WHERE id = ?
+        """,
+        (*_valores(api), api_id),
     )
     if api.nome != nome_anterior:
         # O histórico acompanha a API quando ela muda de nome.
@@ -129,6 +148,15 @@ def salvar_verificacao(
 def definir_ativa(caminho: Path, verificacao_id: int, ativa: bool) -> None:
     with abrir(caminho) as conexao:
         conexao.execute("UPDATE verificacoes SET ativa = ? WHERE id = ?", (ativa, verificacao_id))
+        if not ativa:
+            # Pausada, ela nunca voltaria a passar, e o alerta ficaria aberto para sempre.
+            conexao.execute(
+                """
+                UPDATE alertas SET encerrado_em = ?
+                WHERE verificacao_id = ? AND encerrado_em IS NULL
+                """,
+                (datetime.now(UTC).isoformat(), verificacao_id),
+            )
 
 
 def importar(caminho: Path, cadastro: Cadastro) -> int:

@@ -8,7 +8,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from monitor_apis import agendador, historico, indicadores
+from monitor_apis import agendador, alertas, historico, indicadores
 from monitor_apis.catalogo import ApiCadastrada
 from monitor_apis.historico import Medicao
 
@@ -126,6 +126,30 @@ def _tabela_de_falhas(medicoes: list[Medicao]) -> pd.DataFrame:
     return pd.DataFrame(linhas[:MAXIMO_DE_FALHAS])
 
 
+def _tabela_de_alertas(lista: list[alertas.Alerta]) -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "Início": _hora_local(alerta.aberto_em).strftime("%d/%m/%Y %H:%M:%S"),
+            "Verificação": alerta.verificacao,
+            "Situação": "🔴 Aberto" if alerta.duracao is None else "Encerrado",
+            "Duração": "" if alerta.duracao is None else alertas.descrever_duracao(alerta.duracao),
+            "Motivo": alerta.mensagem,
+        }
+        for alerta in lista
+    )
+
+
+@st.fragment(run_every="5s")
+def mostrar_alertas(banco: Path) -> None:
+    """Alertas abertos de todas as APIs, no alto da página."""
+    for alerta in alertas.abertos(banco):
+        inicio = _hora_local(alerta.aberto_em).strftime("%d/%m às %H:%M")
+        # Texto simples: a mensagem vem da API e não pode virar Markdown.
+        with st.container(border=True):
+            st.badge("Alerta", icon=":material/error:", color="red")
+            st.text(f"{alerta.api} / {alerta.verificacao}, desde {inicio}\n{alerta.mensagem}")
+
+
 @st.fragment(run_every="5s")
 def _indicadores(banco: Path, api: ApiCadastrada, periodo: str) -> None:
     desde = datetime.now(UTC) - PERIODOS[periodo]
@@ -160,6 +184,13 @@ def _indicadores(banco: Path, api: ApiCadastrada, periodo: str) -> None:
     st.subheader("Evolução do tempo de resposta")
     nome = st.selectbox("Verificação", list(grupos), key=f"evolucao_{api.id}")
     st.altair_chart(_grafico(indicadores.reduzir(grupos[nome], MAXIMO_DE_PONTOS)), width="stretch")
+
+    st.subheader("Alertas")
+    ultimos = alertas.recentes(banco, api.id)
+    if ultimos:
+        st.dataframe(_tabela_de_alertas(ultimos), hide_index=True, width="stretch")
+    else:
+        st.write("Nenhum alerta até agora.")
 
     st.subheader("Falhas recentes")
     falhas = _tabela_de_falhas(medicoes)

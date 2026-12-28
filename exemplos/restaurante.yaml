@@ -2,7 +2,8 @@
 # "estrutura" usa JSON Schema: https://json-schema.org/learn
 nome: API do Restaurante
 url_base: http://127.0.0.1:8000
-intervalo_s: 30
+intervalo_s: 10
+falhas_para_alertar: 3
 
 verificacoes:
   - nome: API no ar

@@ -19,6 +19,8 @@ apis = catalogo.listar_apis(banco)
 if aviso := st.session_state.pop("aviso", None):
     st.success(aviso)
 
+saude.mostrar_alertas(banco)
+
 if not apis:
     st.info("Nenhuma API cadastrada. Preencha os dados da primeira.")
     cadastro.formulario_api(banco)
