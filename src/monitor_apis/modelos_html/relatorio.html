@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relatório: {{ execucao.api }}</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --fundo: light-dark(#f6f7f9, #14171c);
+    --painel: light-dark(#ffffff, #1d2128);
+    --texto: light-dark(#1b2330, #e6e9ee);
+    --suave: light-dark(#566072, #a2abb9);
+    --linha: light-dark(#dde1e7, #333a45);
+    --ok: light-dark(#17693a, #6fd598);
+    --falha: light-dark(#b0251b, #ff9389);
+  }
+  body { margin: 0; background: var(--fundo); color: var(--texto); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 32px 20px 56px; }
+  h1 { margin: 0; font-size: 1.7rem; line-height: 1.25; }
+  h2 { margin: 36px 0 12px; font-size: 1.2rem; }
+  .suave { color: var(--suave); }
+  .situacao { margin: 20px 0 0; font-size: 1.15rem; font-weight: 600; }
+  .ok { color: var(--ok); }
+  .falha { color: var(--falha); }
+  dl { display: flex; flex-wrap: wrap; gap: 12px 40px; margin: 16px 0 0; }
+  dt { color: var(--suave); font-size: .875rem; }
+  dd { margin: 0; font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .rolagem { overflow-x: auto; background: var(--painel); border: 1px solid var(--linha); border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
+  th, td { padding: 10px 14px; text-align: left; vertical-align: top; }
+  th { color: var(--suave); font-weight: 600; }
+  tbody tr { border-top: 1px solid var(--linha); }
+  .numero { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  code { font-size: .875rem; overflow-wrap: anywhere; }
+  .mensagem { overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+  <h1>{{ execucao.api }}</h1>
+  <div class="suave">Execução {{ execucao_id }}, em {{ execucao.iniciada_em | data_local }}</div>
+
+  {% if execucao.reprovadas %}
+  <p class="situacao falha">{{ execucao.reprovadas }} de {{ execucao.total }} verificações com falha</p>
+  {% else %}
+  <p class="situacao ok">Nenhuma falha encontrada</p>
+  {% endif %}
+  <dl>
+    <div><dt>Aprovadas</dt><dd>{{ execucao.aprovadas }}</dd></div>
+    <div><dt>Com falha</dt><dd>{{ execucao.reprovadas }}</dd></div>
+    <div><dt>Tempo mediano</dt><dd>{% if execucao.tempo_mediano_ms is none %}sem resposta{% else %}{{ "%.0f" | format(execucao.tempo_mediano_ms) }} ms{% endif %}</dd></div>
+  </dl>
+
+  {% if execucao.reprovadas %}
+  <h2>Falhas</h2>
+  <div class="rolagem">
+  <table>
+    <thead><tr><th>Verificação</th><th>Tipo</th><th>O que aconteceu</th></tr></thead>
+    <tbody>
+    {% for resultado in execucao.resultados %}
+    {% for falha in resultado.falhas %}
+      <tr><td>{{ resultado.nome }}</td><td>{{ falha.tipo.value }}</td><td class="mensagem">{{ falha.mensagem }}</td></tr>
+    {% endfor %}
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+
+  <h2>Verificações</h2>
+  <div class="rolagem">
+  <table>
+    <thead><tr><th>Resultado</th><th>Verificação</th><th>Requisição</th><th class="numero">HTTP</th><th class="numero">Tempo</th></tr></thead>
+    <tbody>
+    {% for resultado in execucao.resultados %}
+      <tr>
+        <td class="{{ 'ok' if resultado.passou else 'falha' }}">{{ 'Passou' if resultado.passou else 'Falhou' }}</td>
+        <td>{{ resultado.nome }}</td>
+        <td><code>{{ resultado.metodo }} {{ resultado.url }}</code></td>
+        <td class="numero">{{ 'sem resposta' if resultado.status_http is none else resultado.status_http }}</td>
+        <td class="numero">{{ "%.0f" | format(resultado.tempo_ms) }} ms</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</main>
+</body>
+</html>

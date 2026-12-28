@@ -7,6 +7,7 @@ arredondamento ao somar valores.
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -46,6 +47,10 @@ PRODUTOS_INICIAIS = [
     ("Pudim de leite", "sobremesa", 1475, 15),
 ]
 
+# Um pedido já existente, para o monitor ter um total para conferir.
+# (produto_id, quantidade); o estoque acima já desconta esses itens.
+ITENS_DO_PEDIDO_INICIAL = [(1, 2), (4, 3)]
+
 
 def conectar(caminho: Path) -> sqlite3.Connection:
     # O FastAPI pode abrir e usar a conexão em threads diferentes, mas ela
@@ -83,6 +88,18 @@ def inicializar(caminho: Path) -> None:
                 conexao.execute(
                     "INSERT INTO estoque (produto_id, quantidade) VALUES (?, ?)",
                     (cursor.lastrowid, quantidade),
+                )
+            pedido_id = conexao.execute(
+                "INSERT INTO pedidos (status, criado_em) VALUES ('aberto', ?)",
+                (datetime.now(UTC).isoformat(),),
+            ).lastrowid
+            for produto_id, quantidade in ITENS_DO_PEDIDO_INICIAL:
+                conexao.execute(
+                    """
+                    INSERT INTO itens_pedido
+                    SELECT ?, id, ?, preco_centavos FROM produtos WHERE id = ?
+                    """,
+                    (pedido_id, quantidade, produto_id),
                 )
 
 

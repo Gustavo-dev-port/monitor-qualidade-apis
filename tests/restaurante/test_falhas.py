@@ -14,9 +14,7 @@ def ligar(cliente, falha, ativa=True):
 
 @pytest.fixture
 def cliente(cliente_falhas):
-    """Cliente com o modo de falha disponível e um pedido já criado."""
-    itens = [{"produto_id": 1, "quantidade": 2}]
-    assert cliente_falhas.post("/pedidos", json={"itens": itens}).status_code == 201
+    """Cliente com o modo de falha disponível."""
     return cliente_falhas
 
 
