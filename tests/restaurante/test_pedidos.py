@@ -10,6 +10,11 @@ def pedir(cliente, *itens):
     return cliente.post("/pedidos", json=corpo)
 
 
+def test_comeca_com_um_pedido_de_exemplo(cliente):
+    [pedido] = cliente.get("/pedidos").json()
+    assert pedido["total"] == 121.5
+
+
 def test_cria_pedido_com_total_e_baixa_o_estoque(cliente):
     resposta = pedir(cliente, (1, 2), (4, 3))
     assert resposta.status_code == 201
@@ -18,7 +23,7 @@ def test_cria_pedido_com_total_e_baixa_o_estoque(cliente):
     assert [item["subtotal"] for item in pedido["itens"]] == [85.8, 35.7]
     assert pedido["total"] == 121.5
     assert cliente.get(f"/pedidos/{pedido['id']}").json() == pedido
-    assert cliente.get("/pedidos").json() == [pedido]
+    assert cliente.get("/pedidos").json()[-1] == pedido
     assert quantidade_em_estoque(cliente, 1) == 18
     assert quantidade_em_estoque(cliente, 4) == 47
 
@@ -41,9 +46,10 @@ def test_itens_repetidos_nao_burlam_o_limite_do_estoque(cliente):
 
 @pytest.mark.parametrize(("segundo_item", "status"), [((2, 13), 409), ((999, 1), 404)])
 def test_pedido_recusado_nao_altera_nada(cliente, segundo_item, status):
+    antes = cliente.get("/pedidos").json()
     assert pedir(cliente, (1, 2), segundo_item).status_code == status
     assert quantidade_em_estoque(cliente, 1) == 20
-    assert cliente.get("/pedidos").json() == []
+    assert cliente.get("/pedidos").json() == antes
 
 
 @pytest.mark.parametrize("quantidade", [0, -1, 1.5, "duas"])

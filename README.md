@@ -2,14 +2,14 @@
 
 Projeto em Python para verificar a saúde de APIs: disponibilidade, tempo de resposta, estrutura JSON e regras de negócio.
 
-**Situação atual:** a API de demonstração está pronta. O monitor é a próxima etapa.
+**Situação atual:** o MVP funciona. Um comando verifica a API de demonstração, aponta as falhas, grava o histórico e gera um relatório HTML.
 
 - [x] Etapa 1: API de um restaurante fictício, com falhas controladas
-- [ ] Etapa 2: monitor no terminal, histórico em SQLite e relatório HTML
+- [x] Etapa 2: monitor no terminal, histórico em SQLite e relatório HTML
 - [ ] Etapa 3: agendamento e dashboard em Streamlit
 - [ ] Etapa 4: alertas e roteiro de demonstração
 
-## Como rodar
+## Como rodar a API de demonstração
 
 É preciso ter Python 3.13 ou mais recente. Os comandos abaixo são para o PowerShell, no Windows.
 
@@ -23,7 +23,51 @@ No Linux e no macOS, troque `.venv\Scripts\python` por `.venv/bin/python`.
 
 Abra <http://127.0.0.1:8000/docs> para ver e testar os endpoints. O banco `restaurante.db` é criado na primeira execução, com dados fictícios. Para recomeçar do zero, pare a API e apague esse arquivo.
 
-## Endpoints
+## Como rodar o monitor
+
+Com a API no ar, abra outro terminal na pasta do projeto:
+
+```powershell
+.venv\Scripts\monitor-apis verificar exemplos\restaurante.yaml
+.venv\Scripts\monitor-apis historico
+```
+
+O primeiro comando mostra o resultado, grava a execução em `monitor.db` e cria o `relatorio.html`. O segundo lista as últimas execuções. As opções `--banco` e `--relatorio` mudam o local dos arquivos.
+
+O código de saída permite usar o monitor em scripts e no CI: 0 quando tudo passou, 1 quando houve falha e 2 quando o cadastro ou os arquivos têm problema.
+
+Se você já tinha um `restaurante.db` da etapa 1, apague-o antes. O banco novo começa com um pedido de exemplo, que a verificação de pedidos precisa encontrar.
+
+### Como cadastrar uma verificação
+
+Cada item de `verificacoes` no YAML descreve uma requisição e o que se espera dela:
+
+```yaml
+- nome: Lista de estoque
+  rota: /estoque
+  status_esperado: 200
+  tempo_maximo_ms: 500
+  estrutura:
+    type: array
+    items:
+      type: object
+      required: [quantidade]
+  regras:
+    - { tipo: minimo, campo: quantidade, valor: 0 }
+```
+
+| Campo | O que faz |
+| --- | --- |
+| `nome`, `rota` | Obrigatórios; o nome não pode se repetir |
+| `metodo`, `corpo` | Método HTTP (padrão `GET`) e JSON a enviar |
+| `status_esperado` | Código HTTP esperado (padrão 200) |
+| `tempo_maximo_ms` | Tempo máximo de resposta |
+| `estrutura` | [JSON Schema](https://json-schema.org/learn) que a resposta deve seguir |
+| `regras` | `minimo`: o campo não fica abaixo de um valor. `soma`: o campo é igual à soma dos itens de uma lista |
+
+O monitor envia de verdade as requisições cadastradas. Um `POST` válido cria dados na API verificada.
+
+## Endpoints da API de demonstração
 
 | Método e rota | O que faz |
 | --- | --- |
@@ -63,14 +107,18 @@ As falhas mudam só a resposta, nunca o banco. Ao desligá-las, a API volta ao n
 ## Testes
 
 ```powershell
-.venv\Scripts\python -m pytest --cov=restaurante_api
+.venv\Scripts\python -m pytest --cov
 .venv\Scripts\python -m ruff check .
 ```
 
 O GitHub Actions roda os mesmos testes no Python 3.13 e no 3.14 a cada envio para a `main` e em cada pull request.
 
+Os testes de integração sobem a API do restaurante, ligam cada falha e conferem se o monitor acusa exatamente o que deveria. Com a API saudável, ele não pode acusar nada.
+
 ## Decisões de projeto
 
 - **Preços em centavos no banco.** Somar inteiros evita erros de arredondamento.
 - **Pedidos em transação.** Se um item for recusado, nem o pedido nem o estoque mudam.
+- **Verificações em YAML.** Um QA cadastra endpoints sem escrever código, e o Git guarda as mudanças.
+- **Sem falhas em cascata.** Se o código HTTP está errado, o corpo não é conferido; se a estrutura está errada, as regras não rodam. Assim, cada problema aparece uma vez.
 - **Falhas em um middleware.** As rotas de negócio ficam livres de código de teste.
