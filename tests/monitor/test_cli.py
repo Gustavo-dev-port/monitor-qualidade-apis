@@ -49,3 +49,16 @@ def test_limite_invalido(limite):
     with pytest.raises(SystemExit) as saida:
         main(["historico", "--limite", limite])
     assert saida.value.code == 2
+
+
+def test_importar_e_agendar(pasta, capsys, monkeypatch):
+    (pasta / "api.yaml").write_text(FORA_DO_AR, encoding="utf-8")
+    assert main(["importar", "api.yaml"]) == 0
+    assert "API parada: 1 verificações importadas" in capsys.readouterr().out
+
+    def interromper(*_):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("threading.Event.wait", interromper)
+    assert main(["agendar"]) == 0
+    assert "API parada: 1 com falha" in capsys.readouterr().out

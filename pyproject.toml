@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "monitor-qualidade-apis"
-version = "0.2.0"
+version = "0.3.0"
 description = "Monitor de qualidade de APIs, com uma API de restaurante para demonstração"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -14,6 +14,7 @@ dependencies = [
     "jinja2>=3.1",
     "jsonschema>=4.18",
     "pyyaml>=6",
+    "streamlit>=1.50",
     "uvicorn>=0.30",
 ]
 
