@@ -1,8 +1,11 @@
+from datetime import UTC, datetime
+
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from monitor_apis import catalogo
+from monitor_apis import alertas, catalogo, historico
 from monitor_apis.agendador import PAGINA_DO_DASHBOARD
+from monitor_apis.resultados import Execucao, Falha, Resultado, TipoFalha
 
 
 @pytest.fixture
@@ -95,3 +98,17 @@ def test_json_invalido_nao_grava(abrir, banco, api):
     campo(pagina.button, "Salvar verificação").click().run()
     assert "Estrutura: JSON inválido" in pagina.error[0].value
     assert catalogo.listar_verificacoes(banco, api.id) == antes
+
+
+def test_mostra_o_alerta_aberto_como_texto_simples(abrir, banco, api):
+    falha = Falha(TipoFalha.REGRA, "**valor** inesperado")
+    agora = datetime.now(UTC)
+    for _ in range(3):
+        resultado = Resultado("Um", "GET", "http://x", 200, 1.0, [falha])
+        historico.salvar(banco, Execucao("API", agora, [resultado]))
+    alertas.atualizar(banco, api, agora)
+    pagina = abrir()
+    assert "API / Um, desde" in pagina.text[0].value
+    assert "**valor** inesperado" in pagina.text[0].value
+    tabela_de_alertas = pagina.dataframe[1].value
+    assert list(tabela_de_alertas["Verificação"]) == ["Um"]

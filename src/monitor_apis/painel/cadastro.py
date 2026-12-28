@@ -57,6 +57,12 @@ def formulario_api(banco: Path, api: ApiCadastrada | None = None) -> None:
             300.0,
             float(atual.limite_espera_s) if atual else 10.0,
         )
+        falhas = st.number_input(
+            "Falhas seguidas para abrir um alerta",
+            1,
+            100,
+            atual.falhas_para_alertar if atual else 3,
+        )
         if not st.form_submit_button("Salvar API"):
             return
     try:
@@ -65,6 +71,7 @@ def formulario_api(banco: Path, api: ApiCadastrada | None = None) -> None:
             url_base=url_base.strip(),
             intervalo_s=intervalo,
             limite_espera_s=limite,
+            falhas_para_alertar=falhas,
         )
         catalogo.salvar_api(banco, dados, api.id if api else None)
     except (ErroCadastro, ValidationError) as erro:

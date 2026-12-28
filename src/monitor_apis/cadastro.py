@@ -71,6 +71,7 @@ class Api(_Modelo):
     url_base: HttpUrl
     limite_espera_s: float = Field(default=10, gt=0, le=300)
     intervalo_s: int = Field(default=60, ge=5, le=86_400)
+    falhas_para_alertar: int = Field(default=3, ge=1, le=100)
 
 
 class Cadastro(Api):
