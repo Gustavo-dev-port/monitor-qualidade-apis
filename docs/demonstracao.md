@@ -19,7 +19,7 @@ Deixe à vista o dashboard, em <http://127.0.0.1:8501>, e a documentação da AP
 ## 3. Recuperação (1 min)
 
 - Em `/docs`, use `DELETE /falhas` para desligar tudo.
-- Na verificação seguinte, o alerta se encerra e o terminal mostra quanto tempo o problema durou.
+- Na verificação seguinte, o alerta se encerra e o terminal mostra quanto tempo ele ficou aberto.
 
 ## 4. Cadastro e código (1 min)
 

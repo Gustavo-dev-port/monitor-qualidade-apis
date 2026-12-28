@@ -124,4 +124,4 @@ def descrever(alerta: Alerta) -> str:
     alvo = f"{alerta.api} / {alerta.verificacao}"
     if alerta.duracao is None:
         return f"ALERTA: {alvo} está falhando. {alerta.mensagem}"
-    return f"RECUPERADA: {alvo} voltou ao normal após {descrever_duracao(alerta.duracao)}"
+    return f"RECUPERADA: {alvo} voltou ao normal após {descrever_duracao(alerta.duracao)} em alerta"
